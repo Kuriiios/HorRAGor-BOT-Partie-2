@@ -1,10 +1,28 @@
-import matplotlib
-import matplotlib.pyplot as plt
+try:
+    import matplotlib
+    import matplotlib.pyplot as plt
+except ImportError:  # pragma: no cover
+    matplotlib = None
+    plt = None
+
 import pandas as pd
-import plotly.graph_objs as go
-import seaborn as sn
-from pyspark.sql import DataFrame as SparkDataFrame
-from pyspark.sql import functions as F
+
+try:
+    import plotly.graph_objs as go
+except ImportError:  # pragma: no cover
+    go = None
+
+try:
+    import seaborn as sn
+except ImportError:  # pragma: no cover
+    sn = None
+
+try:
+    from pyspark.sql import DataFrame as SparkDataFrame
+    from pyspark.sql import functions as F
+except ImportError:  # pragma: no cover
+    SparkDataFrame = object
+    F = None
 
 
 def compare_passenger_capacity_exp(preprocessed_shuttles: SparkDataFrame):

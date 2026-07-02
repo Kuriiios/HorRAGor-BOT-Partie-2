@@ -1,9 +1,29 @@
-ipython>=8.10
-jupyterlab>=3.0
-notebook
-kedro[jupyter]~=1.4.0
+# Core runtime dependencies. Optional Jupyter support can be installed separately.
+kedro~=1.4.0
 kedro-datasets[pandas-csvdataset, pandas-exceldataset, pandas-parquetdataset, plotly-plotlydataset, plotly-jsondataset, matplotlib-matplotlibdataset, spark-sparkdataset]>=9.1
 kedro-viz>=6.7.0
 scikit-learn~=1.5.1; python_version <= '3.10'
 scikit-learn~=1.8.0; python_version > '3.10'
 seaborn~=0.12.1
+prefect>=2.14.0
+
+# Backend and agent dependencies
+fastapi>=0.95.0
+uvicorn[standard]>=0.23.0
+pydantic>=2.6.0
+python-dotenv>=1.0.0
+openai>=1.0.0
+transformers>=4.40.0
+sentence-transformers>=2.3.0
+torch>=2.0.0
+faiss-cpu>=1.7.4
+numpy>=1.26.0
+supabase>=0.3.0
+httpx>=0.24.0
+
+# Frontend dependencies
+streamlit>=1.30.0
+
+# Testing dependencies
+pytest>=7.5.0
+pytest-cov>=4.0.0

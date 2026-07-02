@@ -8,15 +8,26 @@ name = "horragor_2"
 readme = "README.md"
 dynamic = ["version"]
 dependencies = [
-    "ipython>=8.10",
-    "jupyterlab>=3.0",
-    "notebook",
-    "kedro[jupyter]~=1.4.0",
+    "kedro~=1.4.0",
     "kedro-datasets[pandas-csvdataset, pandas-exceldataset, pandas-parquetdataset, plotly-plotlydataset, plotly-jsondataset, matplotlib-matplotlibdataset, spark-sparkdataset]>=9.1",
     "kedro-viz>=6.7.0",
     "scikit-learn~=1.5.1; python_version <= '3.10'",
     "scikit-learn~=1.8.0; python_version > '3.10'",
     "seaborn~=0.12.1",
+    "prefect>=2.14.0",
+    "fastapi>=0.95.0",
+    "uvicorn[standard]>=0.23.0",
+    "pydantic>=2.6.0",
+    "python-dotenv>=1.0.0",
+    "openai>=1.0.0",
+    "transformers>=4.40.0",
+    "sentence-transformers>=2.3.0",
+    "torch>=2.0.0",
+    "faiss-cpu>=1.7.4",
+    "numpy>=1.26.0",
+    "supabase>=0.3.0",
+    "httpx>=0.24.0",
+    "streamlit>=1.30.0",
 ]
 
 [project.scripts]
@@ -25,6 +36,20 @@ dependencies = [
 [project.entry-points."kedro.hooks"]
 
 [project.optional-dependencies]
+jupyter = [
+    "ipython>=8.10",
+    "jupyterlab>=3.0",
+    "notebook",
+    "kedro[jupyter]~=1.4.0",
+]
+spark = [
+    "pyspark>=3.4.0",
+]
+visualization = [
+    "matplotlib>=3.7.0",
+    "plotly>=6.0.0",
+    "seaborn>=0.12.1",
+]
 docs = [
     "docutils<0.21",
     "sphinx>=5.3,<7.3",
@@ -86,3 +111,6 @@ select = [
     "T201", # Print Statement
 ]
 ignore = ["E501"]  # Ruff format takes care of line-too-long
+
+[tool.kedro_telemetry]
+project_id = "328650cd90094492a7bc19252c1da867"

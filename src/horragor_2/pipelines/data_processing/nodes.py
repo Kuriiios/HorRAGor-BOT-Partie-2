@@ -1,5 +1,9 @@
 import pandas as pd
-from pyspark.sql import DataFrame as SparkDataFrame
+
+try:
+    from pyspark.sql import DataFrame as SparkDataFrame
+except ImportError:  # pragma: no cover
+    SparkDataFrame = object
 
 
 def _is_true(x: pd.Series) -> pd.Series:
