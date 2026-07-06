@@ -1,99 +1,164 @@
+"""
+HorRAGor BOT — FastAPI Backend
+================================
+Single source of truth for all agent logic.
+The frontend calls POST /chat exclusively; no LLM or DB access escapes this module.
+"""
+
+import logging
 import os
-import asyncio
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
-from supabase import create_client, Client
 
-# Import des schémas Pydantic définis ci-dessus
 from backend.api_schemas import ChatRequest, ChatResponse, JudgeVerdict
+from backend.agent import run_agent
+from backend.agent.faiss_index import get_router
+import logging
+import os
+from pathlib import Path
+from contextlib import asynccontextmanager
 
-# Initialisation de FastAPI avec une touche HorRAGor
-app = FastAPI(
-    title="🩸 HorRAGor BOT Backend API",
-    description="API REST asynchrone orchestrant LangGraph, Supabase et le Juge.",
-    version="1.0.0"
+# 1. Define log directory and file name
+LOG_DIR = Path(__file__).resolve().parent.parent / "logs"
+LOG_DIR.mkdir(exist_ok=True)  # Creates the 'logs' folder if it doesn't exist
+LOG_FILE = LOG_DIR / "horragor_backend.log"
+
+# 2. Configure logging to handle both File and Console output
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    handlers=[
+        logging.FileHandler(LOG_FILE, encoding="utf-8"),  # Writes to your file
+        logging.StreamHandler()                            # Keeps showing logs in terminal
+    ]
 )
 
-# Configuration CORS pour autoriser Streamlit à communiquer avec l'API
+logger = logging.getLogger(__name__)
+
+# ==============================================================================
+# OPTIONAL SUPABASE — initialised only if credentials are provided
+# All keys remain strictly server-side.
+# ==============================================================================
+_SUPABASE_URL = os.getenv("SUPABASE_URL")
+_SUPABASE_KEY = os.getenv("SUPABASE_KEY")
+_supabase_client = None
+
+if _SUPABASE_URL and _SUPABASE_KEY:
+    try:
+        from supabase import create_client
+        _supabase_client = create_client(_SUPABASE_URL, _SUPABASE_KEY)
+        logger.info("Supabase client initialised.")
+    except Exception as exc:
+        logger.warning("Supabase unavailable: %s", exc)
+else:
+    logger.info("Supabase credentials not set — using local dataset only.")
+
+
+# ==============================================================================
+# LIFESPAN: warm-up FAISS index at startup so the first request isn't slow
+# ==============================================================================
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    logger.info("🩸 HorRAGor warming up FAISS router…")
+    try:
+        router = get_router()
+        logger.info("FAISS router ready — %d films indexed.", len(router.dataframe))
+    except Exception as exc:
+        logger.error("FAISS router failed to initialise: %s", exc)
+    yield
+    logger.info("🩸 HorRAGor shutting down.")
+
+
+# ==============================================================================
+# APPLICATION
+# ==============================================================================
+app = FastAPI(
+    title="🩸 HorRAGor BOT — Backend API",
+    description=(
+        "Asynchronous REST API orchestrating a LangGraph ReAct agent "
+        "with FAISS routing, 5 horror-specialised tools, and a Judge node."
+    ),
+    version="2.0.0",
+    lifespan=lifespan,
+)
+
+# CORS — restrict in production to your Streamlit origin
+_ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "*").split(",")
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # À restreindre en production (ex: ["http://localhost:8501"])
+    allow_origins=_ALLOWED_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
+    allow_methods=["POST", "GET"],
     allow_headers=["*"],
 )
 
-# ==============================================================================
-# ENCAPSULATION STRICTE DES ACCÈS SUPABASE & ENVIRONNEMENT
-# ==============================================================================
-SUPABASE_URL = os.getenv("SUPABASE_URL")
-SUPABASE_KEY = os.getenv("SUPABASE_KEY")
-
-if not SUPABASE_URL or not SUPABASE_KEY:
-    # Dans Kedro, ces variables peuvent être chargées via les credentials du catalogue
-    print("⚠️ Attention: Les variables d'environnement Supabase ne sont pas définies.")
-
-# Le client Supabase reste confiné au Back-End
-supabase_client: Client = create_client(SUPABASE_URL, SUPABASE_KEY) if (SUPABASE_URL and SUPABASE_KEY) else None
-
 
 # ==============================================================================
-# ENDPOINT DE CHAT UNIQUE
+# CHAT ENDPOINT — POST /chat
 # ==============================================================================
 @app.post(
-    "/api/chat", 
-    response_model=ChatResponse, 
+    "/chat",
+    response_model=ChatResponse,
     status_code=status.HTTP_200_OK,
-    summary="Pilote le graphe d'agent et retourne le verdict du Juge"
+    summary="Execute the HorRAGor ReAct agent and return the Judge-validated response",
 )
-async def process_chat_message(request: ChatRequest):
+async def process_chat_message(request: ChatRequest) -> ChatResponse:
     """
-    Cet endpoint asynchrone :
-    1. Réceptionne la question.
-    2. Initialise et exécute le graphe d'état LangGraph.
-    3. Attend la validation finale du nœud 'Juge'.
-    4. Retourne la réponse formatée et validée.
+    Pipeline:
+      1. Receive and validate the user question (Pydantic).
+      2. Invoke the LangGraph ReAct agent (may call multiple tools).
+      3. Run the Judge LLM to score the answer.
+      4. Return the structured, validated response.
     """
     try:
-        # ---- ÉTAPE 1 : Initialisation du graphe (Exemple d'intégration LangGraph) ----
-        # Dans votre projet Kedro, vous pouvez importer votre workflow compilé :
-        # from horragor.pipelines.langgraph_nodes import compiled_graph
-        
-        # Simulation d'un appel asynchrone au graphe (remplacez par l'invocation réelle)
-        # inputs = {"question": request.question, "history": []}
-        # graph_output = await compiled_graph.ainvoke(inputs)
-        
-        await asyncio.sleep(2) # Simulation de la réflexion (LLM + RAG Supabase + Juge)
-        
-        # ---- ÉTAPE 2 : Simulation des données reçues en fin de chaîne de graphe ----
-        # Le nœud final "Juge" a peuplé l'état du graphe.
-        fake_agent_response = "D'après les archives occultes, le RAG (Retrieval-Augmented Generation) insère des documents pertinents dans le contexte du LLM pour éviter les hallucinations."
-        
-        fake_juge_verdict = {
-            "is_valid": True,
-            "score": 9,
-            "justification": "La réponse est techniquement exacte, utilise le contexte et respecte le ton mystique imposé."
-        }
+        result = await run_agent(request.question)
+        logger.info(result)
 
-        # ---- ÉTAPE 3 : Validation Pydantic et construction de la réponse ----
-        # On valide le verdict du juge via son modèle Pydantic
-        verdict_valide = JudgeVerdict(**fake_juge_verdict)
-        
-        # On prépare la réponse globale qui sera sérialisée en JSON automatiquement
-        return ChatResponse(
-            response=fake_agent_response,
-            verdict=verdict_valide,
-            metadata={"engine": "LangGraph-v1", "database": "Supabase-Vector"}
+        verdict = JudgeVerdict(
+            is_valid=result["verdict"]["is_valid"],
+            score=result["verdict"]["score"],
+            justification=result["verdict"]["justification"],
         )
 
-    except Exception as e:
-        # En cas de crash du LLM, de Supabase ou de LangGraph, on lève une erreur HTTP propre
+        logger.info(
+            "Agent completed for question: %s | Verdict: %s | Score: %.2f",
+            request.question,
+            verdict.is_valid,
+            verdict.score,
+        )
+
+        return ChatResponse(
+            response=result["response"],
+            verdict=verdict,
+            metadata=result.get("metadata"),
+        )
+
+    except Exception as exc:
+        logger.exception("Agent execution failed for question: %s", request.question)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Erreur interne lors de l'exécution de l'agent : {str(e)}"
-        )
+            detail=f"Agent error: {exc}",
+        ) from exc
 
-# Événement de démarrage pour vérifier l'état de l'API
+
+# ==============================================================================
+# HEALTH CHECK — GET /health
+# ==============================================================================
 @app.get("/health", status_code=status.HTTP_200_OK)
-async def health_check():
-    return {"status": "healthy", "database_connected": supabase_client is not None}
+async def health_check() -> dict:
+    """Quick liveness probe. Returns FAISS router and Supabase status."""
+    faiss_ok = False
+    try:
+        router = get_router()
+        faiss_ok = len(router.dataframe) > 0
+    except Exception:
+        pass
+
+    return {
+        "status": "healthy",
+        "faiss_router": "ready" if faiss_ok else "error",
+        "supabase": "connected" if _supabase_client else "not configured",
+    }

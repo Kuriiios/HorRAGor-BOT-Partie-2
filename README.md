@@ -98,3 +98,11 @@ To automatically strip out all output cell contents before committing to `git`, 
 ## Package your Kedro project
 
 [Further information about building project documentation and packaging your project](https://docs.kedro.org/en/stable/tutorial/package_a_project.html)
+
+
+# Terminal 1 — Backend
+python -m uvicorn backend.main_api:app --host 0.0.0.0 --port 8000
+
+# Terminal 2 — Frontend
+cd frontend 
+streamlit run app.py
